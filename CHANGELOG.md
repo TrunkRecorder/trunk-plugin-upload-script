@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.7]
+
+- Built with trunk-recorder-plugin 0.20.0, so it keeps working when a later recorder adds a kind of system,
+  a reason or a mode it doesn't know. Needs Trunk Recorder Pro newer than v0.5.3.
+
 ## [0.1.6]
 
 - **Asks for the WAV itself.** The recorder wrote a call's WAV beside its M4A for this plugin by its id; it now
