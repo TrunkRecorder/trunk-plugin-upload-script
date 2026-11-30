@@ -173,9 +173,9 @@ dependencies = [
 
 [[package]]
 name = "trunk-recorder-plugin"
-version = "0.5.0"
+version = "0.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a7504b42cca72ec6457beb7ac279f3a4fbe16054f86be57eb1e28a70dd6394d"
+checksum = "d422c3623a95c7997c7e91608beca203824e0cbbf8d38c58da14a1c190daad64"
 dependencies = [
  "schemars",
  "serde",
@@ -190,7 +190,7 @@ checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
 
 [[package]]
 name = "upload-script"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "schemars",
  "serde",

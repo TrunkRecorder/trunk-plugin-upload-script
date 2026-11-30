@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6]
+
+- **Asks for the WAV itself.** The recorder wrote a call's WAV beside its M4A for this plugin by its id; it now
+  goes by what a plugin's manifest asks for, and this one asks for both `m4a` and `wav`, so the script is still
+  given the call's WAV whether or not you keep WAVs.
+- Built with trunk-recorder-plugin 0.19.0: needs Trunk Recorder Pro newer than v0.5.3.
+
 ## [0.1.5]
 
 - **Short, stable reasons for failed calls.** Trunk Recorder Pro after 0.5.1 counts a plugin's calls by the

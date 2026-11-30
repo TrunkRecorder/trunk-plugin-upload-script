@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use trunk_recorder_plugin::{Attempt, CallQueue, ConcludedCall, Host, Manifest, Plugin, QueueOptions, Setup, format, topic};
+use trunk_recorder_plugin::{Attempt, CallQueue, ConcludedCall, Host, Manifest, Plugin, QueueOptions, Setup, Topic, format};
 
 use script::Script;
 
@@ -56,8 +56,9 @@ impl Plugin for UploadScript {
     fn manifest() -> Manifest {
         Manifest {
             name: "Upload script".into(),
-            subscribe: vec![topic::CALL_CONCLUDED.into()],
-            audio_formats: vec![format::M4A.into()],
+            subscribe: vec![Topic::CallConcluded],
+            // The WAV as well: the recorder writes it only for a plugin that asks.
+            audio_formats: vec![format::M4A.into(), format::WAV.into()],
             ..trunk_recorder_plugin::manifest!()
         }
     }
@@ -120,7 +121,7 @@ mod tests {
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
     use trunk_recorder_plugin::testing;
-    use trunk_recorder_plugin::{EXIT_CONFIG, HostMessage, Outcome, SystemInfo};
+    use trunk_recorder_plugin::{EXIT_CONFIG, HostMessage, Outcome, SystemInfo, SystemKind};
 
     /// An executable shell script in `dir`.
     fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
@@ -168,6 +169,12 @@ mod tests {
         call.call.site = "south".into();
         testing::run::<UploadScript>([hello(&dir, json!({ "script": s }), Value::Null), HostMessage::CallConcluded(call)]);
         assert_eq!(std::fs::read_to_string(dir.join("env.txt")).unwrap(), "sys1 south 101\n");
+    }
+
+    /// The recorder writes the WAV beside the M4A only for a plugin whose manifest asks for it.
+    #[test]
+    fn the_manifest_asks_for_the_wav() {
+        assert_eq!(UploadScript::manifest().audio_formats, [format::M4A, format::WAV]);
     }
 
     #[test]
@@ -246,7 +253,7 @@ mod tests {
         h.systems.push(SystemInfo {
             index: 1,
             short_name: "sys2".into(),
-            kind: "p25".into(),
+            kind: SystemKind::P25,
             settings: json!({ "script": other.display().to_string() }),
             ..Default::default()
         });
