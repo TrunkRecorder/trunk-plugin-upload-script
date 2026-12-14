@@ -4,6 +4,7 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use trunk_recorder_plugin::{Attempt, Host};
@@ -70,17 +71,7 @@ impl Script {
             Err(e) => return Attempt::Fail(format!("couldn't run {}: {e}", self.program.display())),
         };
         // Read its output as it comes, so a chatty script can't fill the pipe and stall.
-        let read = |r: Option<Box<dyn Read + Send>>| {
-            std::thread::spawn(move || {
-                let mut s = String::new();
-                if let Some(mut r) = r {
-                    let _ = r.read_to_string(&mut s);
-                }
-                s
-            })
-        };
-        let out = read(child.stdout.take().map(|o| Box::new(o) as Box<dyn Read + Send>));
-        let err = read(child.stderr.take().map(|e| Box::new(e) as Box<dyn Read + Send>));
+        let (out, err) = (child.stdout.take().map(Output::read), child.stderr.take().map(Output::read));
         let t0 = Instant::now();
         let status = loop {
             match child.try_wait() {
@@ -100,7 +91,10 @@ impl Script {
             // (Not waiting for its output: something it started may still hold it open.)
             return Attempt::Fail(format!("took longer than {} s, so it was stopped", self.timeout.as_secs()));
         };
-        let (out, err) = (out.join().unwrap_or_default(), err.join().unwrap_or_default());
+        // Its output ends when it exits, unless something it started (`cmd &`) still has it open:
+        // that mustn't hold up the call, or the calls behind it.
+        let deadline = Instant::now() + AFTER_EXIT;
+        let (out, err) = (out.map_or_else(String::new, |o| o.take(deadline)), err.map_or_else(String::new, |o| o.take(deadline)));
         if status.success() {
             for l in out.lines().chain(err.lines()).filter(|l| !l.trim().is_empty()) {
                 log.debug(format!("{call}: {l}"));
@@ -117,6 +111,56 @@ impl Script {
             Some(code) => Attempt::Fail(format!("the script ended with exit status {code}")),
             None => Attempt::Fail("the script was killed".into()),
         }
+    }
+}
+
+/// How long to wait, once a script has exited, for the rest of its output: what's still in the pipe
+/// (it ends at once otherwise). A guess, generous for that and short for a call left waiting.
+const AFTER_EXIT: Duration = Duration::from_secs(1);
+
+/// One of a script's outputs, read to its end in a thread of its own.
+struct Output {
+    /// What's been read, until it's taken (and what's read after that isn't kept).
+    kept: Arc<Mutex<Option<Vec<u8>>>>,
+    ended: mpsc::Receiver<()>,
+}
+
+impl Output {
+    fn read(mut r: impl Read + Send + 'static) -> Output {
+        let kept = Arc::new(Mutex::new(Some(Vec::new())));
+        let (tx, ended) = mpsc::channel();
+        let k = kept.clone();
+        std::thread::spawn(move || {
+            let mut b = [0; 8192];
+            loop {
+                match r.read(&mut b) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if let Some(v) = k.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                            v.extend_from_slice(&b[..n]);
+                        }
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            let _ = tx.send(());
+        });
+        Output { kept, ended }
+    }
+
+    /// What's been read by the time it ends, or by `deadline` if it hasn't. (Reading goes on, to
+    /// its end, so what still writes to it isn't stopped; what it writes is dropped.)
+    fn take(self, deadline: Instant) -> String {
+        let _ = self.ended.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        let v = self.kept.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
+        String::from_utf8_lossy(&v).into_owned()
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 }
 
