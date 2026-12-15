@@ -48,6 +48,12 @@ A script that exits with status 0 has done its job. Any other status marks the
 call failed, with the last line the script printed (on stderr, if it printed
 anything there), and everything it printed goes to the plugin's log.
 
+The call is done when the script exits, even if something it started is
+still running (`cmd &`): that's left to run, and what it prints after the
+script has exited may not be logged. While it keeps the script's output
+open, the plugin keeps reading it, so start anything that outlives the
+script with its output elsewhere: `cmd >/dev/null 2>&1 &`.
+
 Exit with status **75** to have the call tried again later: after 10 seconds,
 1 minute, 5 minutes and 15 minutes. Calls still waiting when recording stops
 are kept, and run again when it starts. (Trunk Recorder never retries.)

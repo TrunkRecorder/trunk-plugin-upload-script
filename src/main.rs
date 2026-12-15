@@ -224,6 +224,26 @@ mod tests {
         assert!(r[0].2.contains("1 s"), "{}", r[0].2);
     }
 
+    /// Something a script leaves running with its output (`cmd &`) doesn't hold its call up, or the
+    /// calls behind it: each is reported by the script's own exit status, with what the script said.
+    #[test]
+    fn what_a_script_leaves_running_doesnt_hold_up_its_call() {
+        let dir = testing::temp_dir("upload-script");
+        // The `sleep` keeps the script's stdout and stderr open for a minute after it exits.
+        let s = script(&dir, "up.sh", r#"echo "sent $TALKGROUP"; sleep 60 & [ "$TALKGROUP" != 3 ] || exit 3"#);
+        // Three calls for the queue's two workers.
+        let mut msgs = vec![hello(&dir, json!({ "script": s }), Value::Null)];
+        msgs.extend((1..=3).map(|tg| HostMessage::CallConcluded(testing::call(&dir, "sys1", tg))));
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(testing::run::<UploadScript>(msgs)));
+        // (Not waiting for the minute: a call held up fails the test rather than hanging it.)
+        let out = rx.recv_timeout(Duration::from_secs(20)).expect("every call reported, well before what the script left running ends");
+        let mut r: Vec<(Outcome, String)> = out.results().into_iter().map(|r| (r.1, r.2)).collect();
+        r.sort_by_key(|r| r.0 == Outcome::Failed);
+        assert_eq!(r, [(Outcome::Ok, String::new()), (Outcome::Ok, String::new()), (Outcome::Failed, "the script ended with exit status 3".into())]);
+        assert!(out.logs().iter().any(|(_, l)| l.ends_with("sent 3")), "what the script said is logged: {:?}", out.logs());
+    }
+
     #[test]
     fn bad_settings() {
         let dir = testing::temp_dir("upload-script");
