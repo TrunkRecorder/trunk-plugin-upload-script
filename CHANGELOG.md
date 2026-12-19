@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.8]
+
+- Built with trunk-recorder-plugin 0.24.0 (plugin API 2): every call it is given is now reported on exactly
+  once, by the plugin's `call_concluded` itself. Needs Trunk Recorder Pro 0.8.0 or later.
+- A call is done when its script exits, even if something the script left running (`cmd &`) still holds its
+  output: that used to stop the queue, so later calls were never reported. Start such a process with its output
+  redirected (`cmd >/dev/null 2>&1 &`). Output that isn't UTF-8 is logged instead of dropped.
+
 ## [0.1.7]
 
 - Built with trunk-recorder-plugin 0.20.0, so it keeps working when a later recorder adds a kind of system,
