@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use trunk_recorder_plugin::{Attempt, CallQueue, ConcludedCall, Host, Manifest, Plugin, QueueOptions, Setup, Topic, format};
+use trunk_recorder_plugin::{Attempt, CallQueue, ConcludedCall, Host, Manifest, Plugin, QueueOptions, Report, Setup, Topic, format};
 
 use script::Script;
 
@@ -102,8 +102,8 @@ impl Plugin for UploadScript {
         Ok(UploadScript { queue })
     }
 
-    fn call_concluded(&mut self, call: ConcludedCall) {
-        self.queue.push(call);
+    fn call_concluded(&mut self, call: ConcludedCall) -> Report {
+        self.queue.push(call)
     }
 
     fn shutdown(&mut self, grace: Duration) {
